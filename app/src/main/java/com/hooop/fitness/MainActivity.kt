@@ -72,8 +72,8 @@ fun HoopApp() {
                         Spacer(Modifier.height(16.dp))
                         Text("QUICK ACTIONS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SmallAction("+ Water") { water = (water + 1).coerceAtMost(8) }
-                            SmallAction("Log workout") { done++ }
+                            SmallAction("+ Water", Modifier.weight(1f)) { water = (water + 1).coerceAtMost(8) }
+                            SmallAction("Log workout", Modifier.weight(1f)) { done++ }
                         }
                     }
                     "Train" -> {
@@ -138,8 +138,8 @@ fun Metric(label: String, value: String, unit: String, modifier: Modifier = Modi
 }
 
 @Composable
-fun SmallAction(label: String, onClick: () -> Unit) {
-    Box(Modifier.weight(1f).background(Panel, RoundedCornerShape(14.dp)).clickable { onClick() }.padding(16.dp), contentAlignment = Alignment.Center) {
+fun SmallAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.background(Panel, RoundedCornerShape(14.dp)).clickable { onClick() }.padding(16.dp), contentAlignment = Alignment.Center) {
         Text(label, color = Orange, fontWeight = FontWeight.Bold)
     }
 }
