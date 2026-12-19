@@ -108,3 +108,21 @@ internal fun AchievementsPanel(sessions:Int,water:Int,meals:Int){
   }
  }
 }
+
+@Composable
+internal fun WorkoutHistoryPanel(){
+ val context=LocalContext.current
+ val prefs= remember{context.getSharedPreferences("hooop_local",0)}
+ val raw=prefs.getString("workout_history","[]")?:"[]"
+ val history=remember(raw){runCatching{val a=org.json.JSONArray(raw);(0 until a.length()).map{a.getJSONObject(it)}}.getOrDefault(emptyList())}
+ Column(Modifier.fillMaxWidth().background(photoPanel,RoundedCornerShape(18.dp)).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+  Text("WORKOUT HISTORY",color=photoAccent,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+  if(history.isEmpty())Text("Your completed sessions will appear here.",color=photoMuted,fontSize=11.sp)
+  history.takeLast(8).reversed().forEach{item->
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.weight(1f)){Text(item.optString("title","Training session"),color=photoText,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(item.optString("date","")+" · "+item.optInt("sets",0)+" sets",color=photoMuted,fontSize=9.sp)}
+    Text(item.optInt("minutes",0).toString()+" min",color=photoAccent,fontSize=11.sp,fontWeight=FontWeight.Bold)
+   }
+  }
+ }
+}
