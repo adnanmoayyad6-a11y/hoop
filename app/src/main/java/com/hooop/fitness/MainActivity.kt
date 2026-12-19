@@ -67,7 +67,7 @@ private val library=listOf(
  Exercise("Glute bridge","🌉","Glutes · hamstrings","Bodyweight","3 × 12–15","Pause at the top without overextending your back.","glute bridge proper form")
 )
 
-private class Cloud(context:Context){
+internal class Cloud(context:Context){
  private val prefs=context.getSharedPreferences("hooop_session",Context.MODE_PRIVATE)
  private val queuePrefs=context.getSharedPreferences("hooop_sync_queue",Context.MODE_PRIVATE)
  private val queueLock=Any();private val syncMutex=Mutex()
