@@ -100,7 +100,7 @@ private class Cloud(context:Context){
  var onboarded by remember{mutableStateOf(local.getBoolean("onboarded",false))};var auth by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)}
  var notice by remember{mutableStateOf("")};var exercise by remember{mutableStateOf<Exercise?>(null)}
  var mealName by remember{mutableStateOf("")};var calories by remember{mutableStateOf("")};var protein by remember{mutableStateOf("")};var sleep by remember{mutableStateOf("8")};var energy by remember{mutableIntStateOf(3)}
- fun persist(){local.edit().putString("name",profile.name).putString("age",profile.age).putString("height",profile.height).putString("weight",profile.weight).putString("waist",profile.waist).putString("chest",profile.chest).putString("hips",profile.hips).putString("arm",profile.arm).putString("thigh",profile.thigh).putString("goal",profile.goal).putString("level",profile.level).putString("place",profile.place).putString("equipment",profile.equipment).putString("days",profile.days).putString("minutes",profile.minutes).putString("limits",profile.limits).putString("food",profile.food).putString("allergies",profile.allergies).putInt("water",water).putInt("sessions",sessions).putInt("meals",mealCount).apply()}
+ fun persist(value:Profile=profile){local.edit().putString("name",value.name).putString("age",value.age).putString("height",value.height).putString("weight",value.weight).putString("waist",value.waist).putString("chest",value.chest).putString("hips",value.hips).putString("arm",value.arm).putString("thigh",value.thigh).putString("goal",value.goal).putString("level",value.level).putString("place",value.place).putString("equipment",value.equipment).putString("days",value.days).putString("minutes",value.minutes).putString("limits",value.limits).putString("food",value.food).putString("allergies",value.allergies).putInt("water",water).putInt("sessions",sessions).putInt("meals",mealCount).apply()}
  fun saveWorkout(){sessions++;persist();scope.launch{runCatching{cloud.workout("Personalized training session",profile.minutes.toIntOrNull()?:35)}.onFailure{notice="Session saved on this device."}};notice="Workout complete · +50 XP"}
  MaterialTheme(colorScheme=darkColorScheme(primary=Orange,background=Ink,surface=Panel,onSurface=Cream)){
   Scaffold(containerColor=Ink,bottomBar={NavigationBar(containerColor=Panel){listOf("Home" to "⌂","Train" to "⚡","Food" to "🥗","Progress" to "↗","Profile" to "◉").forEach{item->NavigationBarItem(selected=tab==item.first,onClick={tab=item.first},icon={Text(item.second,fontSize=19.sp)},label={Text(item.first,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Orange,selectedTextColor=Orange,indicatorColor=Orange.copy(alpha=.13f),unselectedTextColor=Muted))}}}){pad->
@@ -115,7 +115,7 @@ private class Cloud(context:Context){
     }
    }
   }
-  if(!onboarded)Onboarding(profile,{profile=it},{onboarded=true;local.edit().putBoolean("onboarded",true).apply();persist();if(cloud.signed)scope.launch{runCatching{cloud.saveProfile(profile)}.onFailure{notice="Profile saved locally; cloud sync failed."}}})
+  if(!onboarded)Onboarding(profile){p->profile=p;onboarded=true;local.edit().putBoolean("onboarded",true).apply();persist(p);if(cloud.signed)scope.launch{runCatching{cloud.saveProfile(p)}.onFailure{notice="Profile saved locally; cloud sync failed."}}}
   if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active.";if(onboarded)runCatching{cloud.saveProfile(profile)}}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
   exercise?.let{ExerciseInfo(it,{exercise=null}){q->ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(q))))}}
   if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},containerColor=Panel,title={Text("HOOOOP",color=Orange)},text={Text(notice,color=Cream)},confirmButton={TextButton2("OK"){notice=""}})
@@ -172,7 +172,7 @@ private class Cloud(context:Context){
   item{Text("Offline entries stay on this device and do not automatically upload later in this version.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=20.dp))}
  }
 }
-@Composable private fun Onboarding(initial:Profile,onChange:(Profile)->Unit,save:()->Unit){
+@Composable private fun Onboarding(initial:Profile,save:(Profile)->Unit){
  var p by remember{mutableStateOf(initial)}
  AlertDialog(onDismissRequest={},containerColor=Panel,title={Column{Text("LET'S BUILD YOUR PLAN",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Start with your body.",color=Cream,fontSize=22.sp,fontWeight=FontWeight.Black)}},text={LazyColumn(Modifier.heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
   item{Text("These details help personalize exercise selection and starting volume.",color=Muted,fontSize=11.sp)}
@@ -187,7 +187,7 @@ private class Cloud(context:Context){
   item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Waist cm",p.waist,{p=p.copy(waist=it)},Modifier.weight(1f),true);Field("Chest cm",p.chest,{p=p.copy(chest=it)},Modifier.weight(1f),true)}}
   item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Hips cm",p.hips,{p=p.copy(hips=it)},Modifier.weight(1f),true);Field("Arm cm",p.arm,{p=p.copy(arm=it)},Modifier.weight(1f),true);Field("Thigh cm",p.thigh,{p=p.copy(thigh=it)},Modifier.weight(1f),true)}}
   item{Field("Limitations / injuries (optional)",p.limits,{p=p.copy(limits=it)})};item{Field("Food preferences",p.food,{p=p.copy(food=it)})};item{Field("Allergies",p.allergies,{p=p.copy(allergies=it)})}
- }},confirmButton={TextButton2("SAVE MY PROFILE"){onChange(p);save()}},dismissButton={TextButton2("LATER"){onChange(p);save()}})
+ }},confirmButton={TextButton2("SAVE MY PROFILE"){save(p)}},dismissButton={TextButton2("LATER"){save(p)}})
 }
 @Composable private fun Auth(busy:Boolean,setBusy:(Boolean)->Unit,submit:(String,String,String,Boolean)->Unit,guest:()->Unit){
  var email by remember{mutableStateOf("")};var pass by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var signup by remember{mutableStateOf(false)}
