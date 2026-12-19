@@ -153,7 +153,7 @@ private class Cloud(context:Context){
   item{CardBox(Modifier.fillMaxWidth()){Row(verticalAlignment=Alignment.CenterVertically){Text("💧",fontSize=26.sp);Column(Modifier.weight(1f).padding(start=10.dp)){Text("WATER TRACKER",color=Cream,fontWeight=FontWeight.Bold);Text("$w ml logged",color=Muted,fontSize=11.sp)};Btn("+250 ml",addWater)}}}
   item{Text("MOROCCAN FOOD IDEAS",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold)}
   items(listOf("🥚  Eggs + khobz + fruit" to "Protein · carbs · fibre","🍗  Chicken tagine + vegetables" to "Balanced main meal","🐟  Sardines + potatoes + salad" to "Protein · omega-3 · carbs","🥣  L3dess (lentils) + salad" to "Plant protein · fibre","🥛  Raib / yogurt + banana" to "Easy snack")){row->CardBox(Modifier.fillMaxWidth()){Text(row.first,color=Cream,fontWeight=FontWeight.Bold);Text(row.second,color=Muted,fontSize=10.sp,modifier=Modifier.padding(top=4.dp))}}
-  item{CardBox(Modifier.fillMaxWidth()){Text("LOG A MEAL",color=Cream,fontWeight=FontWeight.Bold);Field("Meal name",name,setName);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){Field("Calories",cal,setCal,Modifier.weight(1f),true);Field("Protein (g)",protein,setProtein,Modifier.weight(1f),true)};Btn("SAVE MEAL",log,Modifier.fillMaxWidth())}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("LOG A MEAL",color=Cream,fontWeight=FontWeight.Bold);Field("🍽️ Meal name",name,setName);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){Field("🔥 Calories",cal,setCal,Modifier.weight(1f),true);Field("💪 Protein (g)",protein,setProtein,Modifier.weight(1f),true)};Btn("SAVE MEAL",log,Modifier.fillMaxWidth())}}
   item{Text("Calorie estimates are optional. Food needs vary by age, activity and health; avoid aggressive restriction.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=18.dp))}
  }
 }
@@ -161,7 +161,7 @@ private class Cloud(context:Context){
  LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
   item{Header("YOUR JOURNEY","Progress, not perfection","Track the habits that build long-term results.")}
   item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("🏋️","Workouts","$s","logged",Modifier.weight(1f));Metric("💧","Water","$w","ml",Modifier.weight(1f));Metric("🍽️","Meals","$m","logged",Modifier.weight(1f))}}
-  item{CardBox(Modifier.fillMaxWidth()){Text("DAILY WELLNESS CHECK-IN",color=Cream,fontWeight=FontWeight.Bold);Field("Hours of sleep",sleep,setSleep,keyboardNumber=true);Text("⚡ Energy level",color=Muted,fontSize=12.sp);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){(1..5).forEach{n->FilterChip(selected=energy==n,onClick={setEnergy(n)},label={Text("$n")})}};Btn("SAVE CHECK-IN",save,Modifier.fillMaxWidth())}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("DAILY WELLNESS CHECK-IN",color=Cream,fontWeight=FontWeight.Bold);Field("😴 Hours of sleep",sleep,setSleep,keyboardNumber=true);Text("⚡ Energy level",color=Muted,fontSize=12.sp);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){(1..5).forEach{n->FilterChip(selected=energy==n,onClick={setEnergy(n)},label={Text("$n")})}};Btn("SAVE CHECK-IN",save,Modifier.fillMaxWidth())}}
   item{CardBox(Modifier.fillMaxWidth()){Text("BODY MEASUREMENTS",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Weight · waist · chest · hips · arms · thighs",color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp));Text("Measure under similar conditions. Weekly or monthly trends matter more than daily fluctuations.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))}}
  }
 }
@@ -177,17 +177,17 @@ private class Cloud(context:Context){
  var p by remember{mutableStateOf(initial)}
  AlertDialog(onDismissRequest={},containerColor=Panel,title={Column{Text("LET'S BUILD YOUR PLAN",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Start with your body.",color=Cream,fontSize=22.sp,fontWeight=FontWeight.Black)}},text={LazyColumn(Modifier.heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
   item{Text("These details help personalize exercise selection and starting volume.",color=Muted,fontSize=11.sp)}
-  item{Field("Name",p.name,{p=p.copy(name=it)})}
-  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Age",p.age,{p=p.copy(age=it)},Modifier.weight(1f),true);Field("Height cm",p.height,{p=p.copy(height=it)},Modifier.weight(1f),true);Field("Weight kg",p.weight,{p=p.copy(weight=it)},Modifier.weight(1f),true)}}
+  item{Field("👤 Name",p.name,{p=p.copy(name=it)})}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("🎂 Age",p.age,{p=p.copy(age=it)},Modifier.weight(1f),true);Field("📏 Height cm",p.height,{p=p.copy(height=it)},Modifier.weight(1f),true);Field("⚖️ Weight kg",p.weight,{p=p.copy(weight=it)},Modifier.weight(1f),true)}}
   item{Text("🎯 MAIN GOAL",color=Muted,fontSize=10.sp);Choice(listOf("Build muscle" to "build_muscle","Lose fat" to "lose_fat","Get fitter" to "fitness"),p.goal){p=p.copy(goal=it)}}
   item{Text("📈 EXPERIENCE",color=Muted,fontSize=10.sp);Choice(listOf("Beginner" to "beginner","Intermediate" to "intermediate","Advanced" to "advanced"),p.level){p=p.copy(level=it)}}
   item{Text("🏠 TRAINING PLACE",color=Muted,fontSize=10.sp);Choice(listOf("Home" to "home","Gym" to "gym","Outdoors" to "outdoors"),p.place){p=p.copy(place=it)}}
-  item{Field("Equipment (comma separated)",p.equipment,{p=p.copy(equipment=it)})}
-  item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){Field("Days/week",p.days,{p=p.copy(days=it)},Modifier.weight(1f),true);Field("Minutes/session",p.minutes,{p=p.copy(minutes=it)},Modifier.weight(1f),true)}}
+  item{Field("🏋️ Equipment (comma separated)",p.equipment,{p=p.copy(equipment=it)})}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){Field("📅 Days/week",p.days,{p=p.copy(days=it)},Modifier.weight(1f),true);Field("⏱️ Minutes/session",p.minutes,{p=p.copy(minutes=it)},Modifier.weight(1f),true)}}
   item{Text("📏 BODY MEASUREMENTS (OPTIONAL)",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold)}
-  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Waist cm",p.waist,{p=p.copy(waist=it)},Modifier.weight(1f),true);Field("Chest cm",p.chest,{p=p.copy(chest=it)},Modifier.weight(1f),true)}}
-  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Hips cm",p.hips,{p=p.copy(hips=it)},Modifier.weight(1f),true);Field("Arm cm",p.arm,{p=p.copy(arm=it)},Modifier.weight(1f),true);Field("Thigh cm",p.thigh,{p=p.copy(thigh=it)},Modifier.weight(1f),true)}}
-  item{Field("Limitations / injuries (optional)",p.limits,{p=p.copy(limits=it)})};item{Field("Food preferences",p.food,{p=p.copy(food=it)})};item{Field("Allergies",p.allergies,{p=p.copy(allergies=it)})}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("📐 Waist cm",p.waist,{p=p.copy(waist=it)},Modifier.weight(1f),true);Field("🫁 Chest cm",p.chest,{p=p.copy(chest=it)},Modifier.weight(1f),true)}}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("📏 Hips cm",p.hips,{p=p.copy(hips=it)},Modifier.weight(1f),true);Field("💪 Arm cm",p.arm,{p=p.copy(arm=it)},Modifier.weight(1f),true);Field("🦵 Thigh cm",p.thigh,{p=p.copy(thigh=it)},Modifier.weight(1f),true)}}
+  item{Field("🩹 Limitations / injuries (optional)",p.limits,{p=p.copy(limits=it)})};item{Field("🥗 Food preferences",p.food,{p=p.copy(food=it)})};item{Field("⚠️ Allergies",p.allergies,{p=p.copy(allergies=it)})}
  }},confirmButton={TextButton2("SAVE MY PROFILE"){save(p)}},dismissButton={TextButton2("LATER"){save(p)}})
 }
 @Composable private fun Auth(busy:Boolean,setBusy:(Boolean)->Unit,submit:(String,String,String,Boolean)->Unit,guest:()->Unit){
