@@ -111,7 +111,7 @@ private class Cloud(context:Context){
      "Train"->Training(profile,{exercise=it},{saveWorkout()})
      "Food"->Nutrition(water,mealName,{mealName=it},calories,{calories=it},protein,{protein=it},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}},{if(mealName.isBlank())notice="Enter a meal name." else {mealCount++;persist();scope.launch{runCatching{cloud.meal(mealName,calories.toIntOrNull()?:0,protein.toIntOrNull()?:0)}};mealName="";calories="";protein="";notice="Meal logged."}})
      "Progress"->Progress(sessions,water,mealCount,sleep,{sleep=it},energy,{energy=it},{scope.launch{runCatching{cloud.wellness(sleep.toDoubleOrNull()?:8.0,energy)}.onSuccess{notice="Wellness check-in synced."}.onFailure{notice="Check-in could not sync yet."}}})
-     else->ProfilePage(profile,{profile=it;persist()},cloud.signed,{auth=true},{cloud.signOut();auth=true;notice="Signed out."})
+     else->ProfilePage(profile,{profile=it;persist()},cloud.signed,{onboarded=false},{auth=true},{cloud.signOut();auth=true;notice="Signed out."})
     }
    }
   }
@@ -164,11 +164,11 @@ private class Cloud(context:Context){
   item{CardBox(Modifier.fillMaxWidth()){Text("BODY MEASUREMENTS",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Weight · waist · chest · hips · arms · thighs",color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp));Text("Measure under similar conditions. Weekly or monthly trends matter more than daily fluctuations.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))}}
  }
 }
-@Composable private fun ProfilePage(p:Profile,change:(Profile)->Unit,signed:Boolean,edit:()->Unit,signOut:()->Unit){
+@Composable private fun ProfilePage(p:Profile,change:(Profile)->Unit,signed:Boolean,edit:()->Unit,signIn:()->Unit,signOut:()->Unit){
  LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
   item{Header("YOUR PROFILE","Your starting point","Your plan adapts to your goals, measurements and equipment.")}
   item{CardBox(Modifier.fillMaxWidth()){Text("👤  "+p.name.ifBlank{"Athlete"},color=Cream,fontSize=20.sp,fontWeight=FontWeight.Bold);Text((p.age.ifBlank{"—"})+" years · "+p.height.ifBlank{"—"}+" cm · "+p.weight.ifBlank{"—"}+" kg",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp));Text("GOAL · "+p.goal.replace("_"," ").uppercase(),color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp));Btn("EDIT BODY & TRAINING PROFILE",edit,Modifier.fillMaxWidth().padding(top=12.dp))}}
-  item{CardBox(Modifier.fillMaxWidth()){Text("ACCOUNT & CLOUD SYNC",color=Cream,fontWeight=FontWeight.Bold);Text(if(signed)"Signed in. Your entries sync to your private Supabase account." else "Offline mode. Sign in to sync your profile and activity across devices.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(vertical=8.dp));if(signed)TextButton2("SIGN OUT",signOut)else TextButton2("SIGN IN / CREATE ACCOUNT",edit)}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("ACCOUNT & CLOUD SYNC",color=Cream,fontWeight=FontWeight.Bold);Text(if(signed)"Signed in. Your entries sync to your private Supabase account." else "Offline mode. Sign in to sync your profile and activity across devices.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(vertical=8.dp));if(signed)TextButton2("SIGN OUT",signOut)else TextButton2("SIGN IN / CREATE ACCOUNT",signIn)}}
   item{Text("Offline entries stay on this device and do not automatically upload later in this version.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=20.dp))}
  }
 }
