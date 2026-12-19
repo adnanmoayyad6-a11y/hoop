@@ -61,9 +61,9 @@ internal fun ProgressInsights(sessions:Int,water:Int,meals:Int){
  Column(Modifier.fillMaxWidth().background(photoPanel,RoundedCornerShape(18.dp)).padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
   Text("WEEKLY ACTIVITY",color=photoAccent,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-   InsightNumber("$sessions","Workouts")
-   InsightNumber("$water ml","Water logged")
-   InsightNumber("$meals","Meals")
+   InsightNumber("$sessions","Workouts",Modifier.weight(1f))
+   InsightNumber("$water ml","Water logged",Modifier.weight(1f))
+   InsightNumber("$meals","Meals",Modifier.weight(1f))
   }
   Canvas(Modifier.fillMaxWidth().height(118.dp)){
    val chartHeight=size.height-24f;val gap=size.width/7f;val barWidth=gap*.38f
@@ -79,8 +79,8 @@ internal fun ProgressInsights(sessions:Int,water:Int,meals:Int){
 }
 
 @Composable
-private fun InsightNumber(value:String,label:String){
- Column(Modifier.weight(1f).background(Color(0xFF242832),RoundedCornerShape(11.dp)).padding(9.dp)){
+private fun InsightNumber(value:String,label:String,modifier:Modifier=Modifier){
+ Column(modifier.background(Color(0xFF242832),RoundedCornerShape(11.dp)).padding(9.dp)){
   Text(value,color=photoText,fontWeight=FontWeight.Bold,fontSize=15.sp)
   Text(label,color=photoMuted,fontSize=9.sp)
  }
