@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -68,6 +70,7 @@ private val library=listOf(
 private class Cloud(context:Context){
  private val prefs=context.getSharedPreferences("hooop_session",Context.MODE_PRIVATE)
  private val queuePrefs=context.getSharedPreferences("hooop_sync_queue",Context.MODE_PRIVATE)
+ private val queueLock=Any();private val syncMutex=Mutex()
  private val client=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS).build()
  private val media="application/json; charset=utf-8".toMediaType()
  var token:String?=prefs.getString("token",null); private set
@@ -85,8 +88,8 @@ private class Cloud(context:Context){
  suspend fun signIn(email:String,password:String){save(JSONObject(request("/auth/v1/token?grant_type=password","POST",JSONObject().put("email",email).put("password",password),false)))}
  suspend fun signUp(email:String,password:String,name:String){val o=JSONObject(request("/auth/v1/signup","POST",JSONObject().put("email",email).put("password",password).put("data",JSONObject().put("display_name",name)),false));if(o.has("access_token"))save(o)else throw IllegalStateException("Account created. Confirm your email, then sign in.")}
  fun signOut(){token=null;userId=null;prefs.edit().clear().apply()}
- private fun queue(path:String,data:JSONObject){synchronized(this){val a=JSONArray(queuePrefs.getString("pending","[]"));a.put(JSONObject().put("event_id",UUID.randomUUID().toString()).put("path",path).put("data",data));queuePrefs.edit().putString("pending",a.toString()).apply()}}
- suspend fun syncPending():Int=withContext(Dispatchers.IO){if(!signed)return@withContext 0;var done=0;synchronized(this){val pending=JSONArray(queuePrefs.getString("pending","[]"));val remaining=JSONArray();for(i in 0 until pending.length()){val item=pending.getJSONObject(i);try{val payload=item.getJSONObject("data");if(!payload.has("user_id")||payload.optString("user_id").isBlank())payload.put("user_id",userId);request(item.getString("path"),"POST",payload,true,"resolution=merge-duplicates,return=minimal");done++}catch(e:Exception){remaining.put(item);for(j in i+1 until pending.length())remaining.put(pending.getJSONObject(j));break}};queuePrefs.edit().putString("pending",remaining.toString()).apply()};done}
+ private fun queue(path:String,data:JSONObject){synchronized(queueLock){val a=JSONArray(queuePrefs.getString("pending","[]"));a.put(JSONObject().put("event_id",UUID.randomUUID().toString()).put("path",path).put("data",data));queuePrefs.edit().putString("pending",a.toString()).apply()}}
+ suspend fun syncPending():Int=withContext(Dispatchers.IO){syncMutex.withLock{if(!signed)return@withLock 0;val snapshot=synchronized(queueLock){JSONArray(queuePrefs.getString("pending","[]"))};val completed=mutableSetOf<String>();var done=0;for(i in 0 until snapshot.length()){val item=snapshot.getJSONObject(i);try{val payload=item.getJSONObject("data");if(!payload.has("user_id")||payload.optString("user_id").isBlank())payload.put("user_id",userId);request(item.getString("path"),"POST",payload,true,"resolution=merge-duplicates,return=minimal");completed.add(item.getString("event_id"));done++}catch(e:Exception){break}};synchronized(queueLock){val current=JSONArray(queuePrefs.getString("pending","[]"));val remaining=JSONArray();for(i in 0 until current.length()){val item=current.getJSONObject(i);if(!completed.contains(item.optString("event_id")))remaining.put(item)};queuePrefs.edit().putString("pending",remaining.toString()).apply()};done}}
  private suspend fun queueWrite(path:String,data:JSONObject){queue(path,data);syncPending()}
  suspend fun saveProfile(p:Profile){
   val id=userId?:return
