@@ -101,7 +101,9 @@ internal class Cloud(context:Context){
   val m=JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id)
   p.weight.toDoubleOrNull()?.let{m.put("weight_kg",it)};p.waist.toDoubleOrNull()?.let{m.put("waist_cm",it)};p.chest.toDoubleOrNull()?.let{m.put("chest_cm",it)};p.hips.toDoubleOrNull()?.let{m.put("hips_cm",it)};p.arm.toDoubleOrNull()?.let{m.put("arm_cm",it)};p.thigh.toDoubleOrNull()?.let{m.put("thigh_cm",it)}
   if(m.length()>2)queueWrite("/rest/v1/body_measurements?on_conflict=id",m)
+  unlockAchievement("profile-complete")
  }
+ suspend fun unlockAchievement(slug:String){if(!signed)return;val rows=JSONArray(request("/rest/v1/achievements?slug=eq."+slug+"&select=id"));if(rows.length()==0)return;val d=JSONObject().put("user_id",userId).put("achievement_id",rows.getJSONObject(0).getString("id"));queueWrite("/rest/v1/user_achievements?on_conflict=user_id,achievement_id",d)}
  suspend fun logWorkoutSets(title:String,mins:Int,sets:List<WorkoutSetRecord>){
   val sessionId=UUID.randomUUID().toString()
   val session=JSONObject().put("id",sessionId).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50)
@@ -115,8 +117,8 @@ internal class Cloud(context:Context){
   }
  }
  suspend fun workout(title:String,mins:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/workout_sessions?on_conflict=id",d)}
- suspend fun water(ml:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("amount_ml",ml);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/water_logs?on_conflict=id",d)}
- suspend fun meal(name:String,cal:Int,protein:Int,carbs:Int=0,fat:Int=0){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("meal_name",name).put("calories",cal).put("protein_g",protein).put("carbs_g",carbs).put("fat_g",fat);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/meal_logs?on_conflict=id",d)}
+ suspend fun water(ml:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("amount_ml",ml);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/water_logs?on_conflict=id",d);unlockAchievement("hydration-starter")}
+ suspend fun meal(name:String,cal:Int,protein:Int,carbs:Int=0,fat:Int=0){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("meal_name",name).put("calories",cal).put("protein_g",protein).put("carbs_g",carbs).put("fat_g",fat);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/meal_logs?on_conflict=id",d);unlockAchievement("meal-logger")}
  suspend fun wellness(sleep:Double,energy:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("sleep_hours",sleep).put("energy_level",energy);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/wellness_logs?on_conflict=id",d)}
 }
 
@@ -137,7 +139,7 @@ internal class Cloud(context:Context){
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){Text("HOOOOP",fontSize=25.sp,fontWeight=FontWeight.Black,color=Orange,letterSpacing=1.sp);Spacer(Modifier.weight(1f));Text(if(cloud.signed)"CLOUD SYNC ON" else "OFFLINE MODE",color=Muted,fontSize=9.sp,letterSpacing=1.sp);Spacer(Modifier.width(8.dp));Box(Modifier.size(8.dp).background(if(cloud.signed)Green else Orange,CircleShape))}
     when(tab){
      "Home"->Home(profile,water,sessions,{tab="Train"},{tab="Profile"},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}})
-     "Train"->TrainingStudio(profile){title,mins,sets->sessions++;persist();val savedDates=local.getStringSet("session_dates",emptySet())?.toMutableSet()?:mutableSetOf();savedDates.add(java.time.LocalDate.now().toString());local.edit().putStringSet("session_dates",savedDates).apply();scope.launch{runCatching{cloud.logWorkoutSets(title,mins,sets);notice="Workout saved · +50 XP"}.onFailure{notice="Workout saved locally; cloud sync pending."}}}
+     "Train"->TrainingStudio(profile){title,mins,sets->sessions++;persist();val savedDates=local.getStringSet("session_dates",emptySet())?.toMutableSet()?:mutableSetOf();savedDates.add(java.time.LocalDate.now().toString());val history=JSONArray(local.getString("workout_history","[]"));history.put(JSONObject().put("title",title).put("minutes",mins).put("sets",sets.size).put("date",java.time.LocalDate.now().toString()));local.edit().putStringSet("session_dates",savedDates).putString("workout_history",history.toString()).apply();scope.launch{runCatching{cloud.logWorkoutSets(title,mins,sets);cloud.unlockAchievement("first-session");if(sessions>=3)cloud.unlockAchievement("three-sessions");if(sessions>=5)cloud.unlockAchievement("five-sessions");if(sessions>=10)cloud.unlockAchievement("ten-sessions");notice="Workout saved · +50 XP"}.onFailure{notice="Workout saved locally; cloud sync pending."}}}
      "Food"->Nutrition(water,mealName,{mealName=it},calories,{calories=it},protein,{protein=it},carbs,{carbs=it},fat,{fat=it},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}},{if(mealName.isBlank())notice="Enter a meal name." else {mealCount++;persist();scope.launch{runCatching{cloud.meal(mealName,calories.toIntOrNull()?:0,protein.toIntOrNull()?:0,carbs.toIntOrNull()?:0,fat.toIntOrNull()?:0)}};mealName="";calories="";protein="";carbs="";fat="";notice="Meal logged."}})
      "Progress"->Progress(sessions,water,mealCount,sleep,{sleep=it},energy,{energy=it},cloud,{scope.launch{runCatching{cloud.wellness(sleep.toDoubleOrNull()?:8.0,energy)}.onSuccess{notice="Wellness check-in synced."}.onFailure{notice="Check-in could not sync yet."}}})
      else->ProfilePage(profile,{profile=it;persist()},cloud.signed,{onboarded=false},{auth=true},{cloud.signOut();auth=true;notice="Signed out."})
