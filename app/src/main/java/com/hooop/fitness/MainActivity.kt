@@ -50,7 +50,7 @@ private const val SB_KEY="sb_publishable_p0XDyFBA6Mhfxz52n9c02g_LJBpAbgM"
 
 class MainActivity:ComponentActivity(){ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);HooopSyncScheduler.schedule(this);setContent{HoopApp()}} }
 
-private data class Profile(
+internal data class Profile(
  val name:String="",val age:String="",val height:String="",val weight:String="",val waist:String="",val chest:String="",val hips:String="",val arm:String="",val thigh:String="",
  val goal:String="build_muscle",val level:String="beginner",val place:String="home",val equipment:String="dumbbells,bodyweight",val days:String="3",val minutes:String="35",val limits:String="",val food:String="balanced",val allergies:String=""
 )
@@ -99,6 +99,18 @@ internal class Cloud(context:Context){
   p.weight.toDoubleOrNull()?.let{m.put("weight_kg",it)};p.waist.toDoubleOrNull()?.let{m.put("waist_cm",it)};p.chest.toDoubleOrNull()?.let{m.put("chest_cm",it)};p.hips.toDoubleOrNull()?.let{m.put("hips_cm",it)};p.arm.toDoubleOrNull()?.let{m.put("arm_cm",it)};p.thigh.toDoubleOrNull()?.let{m.put("thigh_cm",it)}
   if(m.length()>2)queueWrite("/rest/v1/body_measurements?on_conflict=id",m)
  }
+ suspend fun logWorkoutSets(title:String,mins:Int,sets:List<WorkoutSetRecord>){
+  val sessionId=UUID.randomUUID().toString()
+  val session=JSONObject().put("id",sessionId).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50)
+  userId?.let{session.put("user_id",it)}
+  queueWrite("/rest/v1/workout_sessions?on_conflict=id",session)
+  sets.forEachIndexed{index,s->
+   val row=JSONObject().put("id",UUID.randomUUID().toString()).put("session_id",sessionId).put("exercise_name",s.exercise).put("set_number",s.setNumber).put("reps",s.reps)
+   if(s.weight>0)row.put("weight_kg",s.weight)
+   userId?.let{row.put("user_id",it)}
+   queueWrite("/rest/v1/workout_sets?on_conflict=id",row)
+  }
+ }
  suspend fun workout(title:String,mins:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/workout_sessions?on_conflict=id",d)}
  suspend fun water(ml:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("amount_ml",ml);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/water_logs?on_conflict=id",d)}
  suspend fun meal(name:String,cal:Int,protein:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("meal_name",name).put("calories",cal).put("protein_g",protein);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/meal_logs?on_conflict=id",d)}
@@ -122,7 +134,7 @@ internal class Cloud(context:Context){
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){Text("HOOOOP",fontSize=25.sp,fontWeight=FontWeight.Black,color=Orange,letterSpacing=1.sp);Spacer(Modifier.weight(1f));Text(if(cloud.signed)"CLOUD SYNC ON" else "OFFLINE MODE",color=Muted,fontSize=9.sp,letterSpacing=1.sp);Spacer(Modifier.width(8.dp));Box(Modifier.size(8.dp).background(if(cloud.signed)Green else Orange,CircleShape))}
     when(tab){
      "Home"->Home(profile,water,sessions,{tab="Train"},{tab="Profile"},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}})
-     "Train"->Training(profile,{exercise=it},{saveWorkout()})
+     "Train"->TrainingStudio(profile){title,mins,sets->sessions++;persist();scope.launch{runCatching{cloud.logWorkoutSets(title,mins,sets);notice="Workout saved · +50 XP"}.onFailure{notice="Workout saved locally; cloud sync pending."}}}
      "Food"->Nutrition(water,mealName,{mealName=it},calories,{calories=it},protein,{protein=it},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}},{if(mealName.isBlank())notice="Enter a meal name." else {mealCount++;persist();scope.launch{runCatching{cloud.meal(mealName,calories.toIntOrNull()?:0,protein.toIntOrNull()?:0)}};mealName="";calories="";protein="";notice="Meal logged."}})
      "Progress"->Progress(sessions,water,mealCount,sleep,{sleep=it},energy,{energy=it},{scope.launch{runCatching{cloud.wellness(sleep.toDoubleOrNull()?:8.0,energy)}.onSuccess{notice="Wellness check-in synced."}.onFailure{notice="Check-in could not sync yet."}}})
      else->ProfilePage(profile,{profile=it;persist()},cloud.signed,{onboarded=false},{auth=true},{cloud.signOut();auth=true;notice="Signed out."})
