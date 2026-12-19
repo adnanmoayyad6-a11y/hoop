@@ -86,7 +86,7 @@ private class Cloud(context:Context){
  suspend fun signUp(email:String,password:String,name:String){val o=JSONObject(request("/auth/v1/signup","POST",JSONObject().put("email",email).put("password",password).put("data",JSONObject().put("display_name",name)),false));if(o.has("access_token"))save(o)else throw IllegalStateException("Account created. Confirm your email, then sign in.")}
  fun signOut(){token=null;userId=null;prefs.edit().clear().apply()}
  private fun queue(path:String,data:JSONObject){synchronized(this){val a=JSONArray(queuePrefs.getString("pending","[]"));a.put(JSONObject().put("event_id",UUID.randomUUID().toString()).put("path",path).put("data",data));queuePrefs.edit().putString("pending",a.toString()).apply()}}
- suspend fun syncPending():Int=withContext(Dispatchers.IO){if(!signed)return@withContext 0;var done=0;synchronized(this){val pending=JSONArray(queuePrefs.getString("pending","[]"));val remaining=JSONArray();for(i in 0 until pending.length()){val item=pending.getJSONObject(i);try{request(item.getString("path"),"POST",item.getJSONObject("data"),true,"resolution=merge-duplicates,return=minimal");done++}catch(e:Exception){remaining.put(item);for(j in i+1 until pending.length())remaining.put(pending.getJSONObject(j));break}};queuePrefs.edit().putString("pending",remaining.toString()).apply()};done}
+ suspend fun syncPending():Int=withContext(Dispatchers.IO){if(!signed)return@withContext 0;var done=0;synchronized(this){val pending=JSONArray(queuePrefs.getString("pending","[]"));val remaining=JSONArray();for(i in 0 until pending.length()){val item=pending.getJSONObject(i);try{val payload=item.getJSONObject("data");if(!payload.has("user_id")||payload.optString("user_id").isBlank())payload.put("user_id",userId);request(item.getString("path"),"POST",payload,true,"resolution=merge-duplicates,return=minimal");done++}catch(e:Exception){remaining.put(item);for(j in i+1 until pending.length())remaining.put(pending.getJSONObject(j));break}};queuePrefs.edit().putString("pending",remaining.toString()).apply()};done}
  private suspend fun queueWrite(path:String,data:JSONObject){queue(path,data);syncPending()}
  suspend fun saveProfile(p:Profile){
   val id=userId?:return
@@ -96,10 +96,10 @@ private class Cloud(context:Context){
   p.weight.toDoubleOrNull()?.let{m.put("weight_kg",it)};p.waist.toDoubleOrNull()?.let{m.put("waist_cm",it)};p.chest.toDoubleOrNull()?.let{m.put("chest_cm",it)};p.hips.toDoubleOrNull()?.let{m.put("hips_cm",it)};p.arm.toDoubleOrNull()?.let{m.put("arm_cm",it)};p.thigh.toDoubleOrNull()?.let{m.put("thigh_cm",it)}
   if(m.length()>2)queueWrite("/rest/v1/body_measurements?on_conflict=id",m)
  }
- suspend fun workout(title:String,mins:Int){val id=userId?:return;queueWrite("/rest/v1/workout_sessions?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50))}
- suspend fun water(ml:Int){val id=userId?:return;queueWrite("/rest/v1/water_logs?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("amount_ml",ml))}
- suspend fun meal(name:String,cal:Int,protein:Int){val id=userId?:return;queueWrite("/rest/v1/meal_logs?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("meal_name",name).put("calories",cal).put("protein_g",protein))}
- suspend fun wellness(sleep:Double,energy:Int){val id=userId?:return;queueWrite("/rest/v1/wellness_logs?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("sleep_hours",sleep).put("energy_level",energy))}
+ suspend fun workout(title:String,mins:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/workout_sessions?on_conflict=id",d)}
+ suspend fun water(ml:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("amount_ml",ml);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/water_logs?on_conflict=id",d)}
+ suspend fun meal(name:String,cal:Int,protein:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("meal_name",name).put("calories",cal).put("protein_g",protein);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/meal_logs?on_conflict=id",d)}
+ suspend fun wellness(sleep:Double,energy:Int){val d=JSONObject().put("id",UUID.randomUUID().toString()).put("sleep_hours",sleep).put("energy_level",energy);userId?.let{d.put("user_id",it)};queueWrite("/rest/v1/wellness_logs?on_conflict=id",d)}
 }
 
 @Composable fun HoopApp(){
@@ -127,7 +127,7 @@ private class Cloud(context:Context){
    }
   }
   if(!onboarded)Onboarding(profile){p->profile=p;onboarded=true;local.edit().putBoolean("onboarded",true).apply();persist(p);if(cloud.signed)scope.launch{runCatching{cloud.saveProfile(p)}.onFailure{notice="Profile saved locally; cloud sync failed."}}}
-  if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active.";if(onboarded)runCatching{cloud.saveProfile(profile)}}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
+  if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active.";runCatching{cloud.syncPending()};if(onboarded)runCatching{cloud.saveProfile(profile)}}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
   exercise?.let{ExerciseInfo(it,{exercise=null}){q->ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(q))))}}
   if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},containerColor=Panel,title={Text("HOOOOP",color=Orange)},text={Text(notice,color=Cream)},confirmButton={TextButton2("OK"){notice=""}})
  }
