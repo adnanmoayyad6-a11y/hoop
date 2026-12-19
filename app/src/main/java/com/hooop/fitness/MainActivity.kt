@@ -48,7 +48,7 @@ private val Orange=Color(0xFFFF7545); private val Cream=Color(0xFFF5F1EA); priva
 private const val SB_URL="https://xgjxnpzrbicbvvgmvpxk.supabase.co"
 private const val SB_KEY="sb_publishable_p0XDyFBA6Mhfxz52n9c02g_LJBpAbgM"
 
-class MainActivity:ComponentActivity(){ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{HoopApp()}} }
+class MainActivity:ComponentActivity(){ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);HooopSyncScheduler.schedule(this);setContent{HoopApp()}} }
 
 private data class Profile(
  val name:String="",val age:String="",val height:String="",val weight:String="",val waist:String="",val chest:String="",val hips:String="",val arm:String="",val thigh:String="",
@@ -130,7 +130,7 @@ internal class Cloud(context:Context){
    }
   }
   if(!onboarded)Onboarding(profile){p->profile=p;onboarded=true;local.edit().putBoolean("onboarded",true).apply();persist(p);if(cloud.signed)scope.launch{runCatching{cloud.saveProfile(p)}.onFailure{notice="Profile saved locally; cloud sync failed."}}}
-  if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active.";runCatching{cloud.syncPending()};if(onboarded)runCatching{cloud.saveProfile(profile)}}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
+  if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active.";HooopSyncScheduler.enqueueNow(ctx);runCatching{cloud.syncPending()};if(onboarded)runCatching{cloud.saveProfile(profile)}}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
   exercise?.let{ExerciseInfo(it,{exercise=null}){q->ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(q))))}}
   if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},containerColor=Panel,title={Text("HOOOOP",color=Orange)},text={Text(notice,color=Cream)},confirmButton={TextButton2("OK"){notice=""}})
  }
