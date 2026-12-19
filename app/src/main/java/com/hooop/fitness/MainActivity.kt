@@ -1,5 +1,8 @@
 package com.hooop.fitness
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,138 +11,189 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
-private val Ink = Color(0xFF101014)
-private val Panel = Color(0xFF1C1C23)
-private val Orange = Color(0xFFFF7438)
-private val Cream = Color(0xFFF4F0E8)
-private val Muted = Color(0xFFAAA8B2)
+private val Ink=Color(0xFF0C0D10); private val Panel=Color(0xFF171A20); private val Panel2=Color(0xFF242832)
+private val Orange=Color(0xFFFF7545); private val Cream=Color(0xFFF5F1EA); private val Muted=Color(0xFF9A9DA7); private val Green=Color(0xFFB5E48C)
+private const val SB_URL="https://xgjxnpzrbicbvvgmvpxk.supabase.co"
+private const val SB_KEY="sb_publishable_p0XDyFBA6Mhfxz52n9c02g_LJBpAbgM"
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { HoopApp() }
+class MainActivity:ComponentActivity(){ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{HoopApp()}} }
+
+private data class Profile(
+ val name:String="",val age:String="",val height:String="",val weight:String="",val waist:String="",val chest:String="",val hips:String="",val arm:String="",val thigh:String="",
+ val goal:String="build_muscle",val level:String="beginner",val place:String="home",val equipment:String="dumbbells,bodyweight",val days:String="3",val minutes:String="35",val limits:String="",val food:String="balanced",val allergies:String=""
+)
+private data class Exercise(val name:String,val emoji:String,val muscles:String,val gear:String,val sets:String,val tip:String,val video:String)
+private val library=listOf(
+ Exercise("Push-ups","🤸","Chest · shoulders · triceps","Bodyweight","3 × 8–12","Keep a straight body line and lower with control.","push up proper form beginner"),
+ Exercise("Dumbbell row","🏋️","Back · biceps","Dumbbells","3 × 10 each side","Brace your torso and pull your elbow toward your hip.","one arm dumbbell row proper form"),
+ Exercise("Goblet squat","🦵","Quads · glutes · core","Dumbbell","3 × 10–12","Keep your foot grounded and use a comfortable range.","goblet squat proper form"),
+ Exercise("Shoulder press","💪","Shoulders · triceps","Dumbbells","3 × 8–10","Avoid arching your lower back; use a pain-free range.","dumbbell shoulder press form"),
+ Exercise("Romanian deadlift","🏋️","Hamstrings · glutes","Dumbbells","3 × 10","Hinge at the hips with a neutral spine.","dumbbell romanian deadlift form"),
+ Exercise("Plank","🧘","Core","Bodyweight","3 × 20–40 sec","Breathe steadily; stop before your lower back sags.","forearm plank proper form"),
+ Exercise("Reverse lunge","🚶","Legs · glutes","Bodyweight","2 × 8 each leg","Take a comfortable step back and keep balance.","reverse lunge exercise form"),
+ Exercise("Dead bug","🐞","Deep core","Bodyweight","3 × 8 each side","Keep your lower back gently supported against the floor.","dead bug core exercise tutorial"),
+ Exercise("Glute bridge","🌉","Glutes · hamstrings","Bodyweight","3 × 12–15","Pause at the top without overextending your back.","glute bridge proper form")
+)
+
+private class Cloud(context:Context){
+ private val prefs=context.getSharedPreferences("hooop_session",Context.MODE_PRIVATE)
+ private val client=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS).build()
+ private val media="application/json; charset=utf-8".toMediaType()
+ var token:String?=prefs.getString("token",null); private set
+ var userId:String?=prefs.getString("uid",null); private set
+ val signed get()=!token.isNullOrBlank()&&!userId.isNullOrBlank()
+ private suspend fun request(path:String,method:String="GET",data:JSONObject?=null,auth:Boolean=true,prefer:String?=null)=withContext(Dispatchers.IO){
+  val b=Request.Builder().url(SB_URL+path).addHeader("apikey",SB_KEY).addHeader("Accept","application/json")
+  b.addHeader("Authorization","Bearer "+if(auth&&!token.isNullOrBlank()) token else SB_KEY)
+  if(prefer!=null)b.addHeader("Prefer",prefer)
+  val body=data?.toString()?.toRequestBody(media)
+  when(method){"POST"->b.post(body?: "{}".toRequestBody(media));"PATCH"->b.patch(body?: "{}".toRequestBody(media));else->b.get()}
+  client.newCall(b.build()).execute().use{r->val s=r.body?.string().orEmpty();if(!r.isSuccessful)throw IllegalStateException("Server "+r.code+": "+s);s}
+ }
+ private fun save(o:JSONObject){token=o.optString("access_token");userId=o.optJSONObject("user")?.optString("id");prefs.edit().putString("token",token).putString("uid",userId).apply()}
+ suspend fun signIn(email:String,password:String){save(JSONObject(request("/auth/v1/token?grant_type=password","POST",JSONObject().put("email",email).put("password",password),false)))}
+ suspend fun signUp(email:String,password:String,name:String){val o=JSONObject(request("/auth/v1/signup","POST",JSONObject().put("email",email).put("password",password).put("data",JSONObject().put("display_name",name)),false));if(o.has("access_token"))save(o)else throw IllegalStateException("Account created. Confirm your email, then sign in.")}
+ fun signOut(){token=null;userId=null;prefs.edit().clear().apply()}
+ suspend fun saveProfile(p:Profile){
+  val id=userId?:return
+  val j=JSONObject().put("id",id).put("display_name",p.name).put("age_years",p.age.toIntOrNull()).put("height_cm",p.height.toDoubleOrNull()).put("weight_kg",p.weight.toDoubleOrNull()).put("goal",p.goal).put("experience",p.level).put("training_location",p.place).put("equipment",JSONArray(p.equipment.split(",").map{it.trim()}.filter{it.isNotBlank()})).put("training_days",JSONArray((1..(p.days.toIntOrNull()?:3).coerceIn(1,7)).toList())).put("session_minutes",p.minutes.toIntOrNull()).put("limitations",p.limits).put("food_preferences",JSONArray(listOf(p.food))).put("allergies",JSONArray(p.allergies.split(",").map{it.trim()}.filter{it.isNotBlank()})).put("onboarding_completed",true)
+  request("/rest/v1/profiles?on_conflict=id","POST",j,true,"resolution=merge-duplicates,return=minimal")
+  val m=JSONObject().put("user_id",id)
+  p.weight.toDoubleOrNull()?.let{m.put("weight_kg",it)};p.waist.toDoubleOrNull()?.let{m.put("waist_cm",it)};p.chest.toDoubleOrNull()?.let{m.put("chest_cm",it)};p.hips.toDoubleOrNull()?.let{m.put("hips_cm",it)};p.arm.toDoubleOrNull()?.let{m.put("arm_cm",it)};p.thigh.toDoubleOrNull()?.let{m.put("thigh_cm",it)}
+  if(m.length()>1)request("/rest/v1/body_measurements","POST",m,true,"return=minimal")
+ }
+ suspend fun workout(title:String,mins:Int){val id=userId?:return;request("/rest/v1/workout_sessions","POST",JSONObject().put("user_id",id).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50),true,"return=minimal")}
+ suspend fun water(ml:Int){val id=userId?:return;request("/rest/v1/water_logs","POST",JSONObject().put("user_id",id).put("amount_ml",ml),true,"return=minimal")}
+ suspend fun meal(name:String,cal:Int,protein:Int){val id=userId?:return;request("/rest/v1/meal_logs","POST",JSONObject().put("user_id",id).put("meal_name",name).put("calories",cal).put("protein_g",protein),true,"return=minimal")}
+ suspend fun wellness(sleep:Double,energy:Int){val id=userId?:return;request("/rest/v1/wellness_logs","POST",JSONObject().put("user_id",id).put("sleep_hours",sleep).put("energy_level",energy),true,"return=minimal")}
+}
+
+@Composable fun HoopApp(){
+ val ctx= LocalContext.current;val cloud=remember{Cloud(ctx)};val local=remember{ctx.getSharedPreferences("hooop_local",Context.MODE_PRIVATE)};val scope= rememberCoroutineScope()
+ var profile by remember{mutableStateOf(Profile(name=local.getString("name","")?:"",age=local.getString("age","")?:"",height=local.getString("height","")?:"",weight=local.getString("weight","")?:"",goal=local.getString("goal","build_muscle")?:"build_muscle"))}
+ var tab by remember{mutableStateOf("Home")};var water by remember{mutableIntStateOf(local.getInt("water",0))};var sessions by remember{mutableIntStateOf(local.getInt("sessions",0))};var mealCount by remember{mutableIntStateOf(local.getInt("meals",0))}
+ var onboarded by remember{mutableStateOf(local.getBoolean("onboarded",false))};var auth by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)}
+ var notice by remember{mutableStateOf("")};var exercise by remember{mutableStateOf<Exercise?>(null)}
+ var mealName by remember{mutableStateOf("")};var calories by remember{mutableStateOf("")};var protein by remember{mutableStateOf("")};var sleep by remember{mutableStateOf("8")};var energy by remember{mutableIntStateOf(3)}
+ fun persist(){local.edit().putString("name",profile.name).putString("age",profile.age).putString("height",profile.height).putString("weight",profile.weight).putString("goal",profile.goal).putInt("water",water).putInt("sessions",sessions).putInt("meals",mealCount).apply()}
+ fun saveWorkout(){sessions++;persist();scope.launch{runCatching{cloud.workout("Personalized training session",profile.minutes.toIntOrNull()?:35)}.onFailure{notice="Session saved on this device."}};notice="Workout complete · +50 XP"}
+ MaterialTheme(colorScheme=darkColorScheme(primary=Orange,background=Ink,surface=Panel,onSurface=Cream)){
+  Scaffold(containerColor=Ink,bottomBar={NavigationBar(containerColor=Panel){listOf("Home" to "⌂","Train" to "⚡","Food" to "🥗","Progress" to "↗","Profile" to "◉").forEach{item->NavigationBarItem(selected=tab==item.first,onClick={tab=item.first},icon={Text(item.second,fontSize=19.sp)},label={Text(item.first,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Orange,selectedTextColor=Orange,indicatorColor=Orange.copy(alpha=.13f),unselectedTextColor=Muted))}}}){pad->
+   Column(Modifier.fillMaxSize().padding(pad)){
+    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){Text("HOOOOP",fontSize=25.sp,fontWeight=FontWeight.Black,color=Orange,letterSpacing=1.sp);Spacer(Modifier.weight(1f));Text(if(cloud.signed)"CLOUD SYNC ON" else "OFFLINE MODE",color=Muted,fontSize=9.sp,letterSpacing=1.sp);Spacer(Modifier.width(8.dp));Box(Modifier.size(8.dp).background(if(cloud.signed)Green else Orange,CircleShape))}
+    when(tab){
+     "Home"->Home(profile,water,sessions,{tab="Train"},{tab="Profile"},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}})
+     "Train"->Training(profile,{exercise=it},{saveWorkout()})
+     "Food"->Nutrition(water,mealName,{mealName=it},calories,{calories=it},protein,{protein=it},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}},{if(mealName.isBlank())notice="Enter a meal name." else {mealCount++;persist();scope.launch{runCatching{cloud.meal(mealName,calories.toIntOrNull()?:0,protein.toIntOrNull()?:0)}};mealName="";calories="";protein="";notice="Meal logged."}})
+     "Progress"->Progress(sessions,water,mealCount,sleep,{sleep=it},energy,{energy=it},{scope.launch{runCatching{cloud.wellness(sleep.toDoubleOrNull()?:8.0,energy)}.onSuccess{notice="Wellness check-in synced."}.onFailure{notice="Check-in could not sync yet."}}})
+     else->ProfilePage(profile,{profile=it;persist()},cloud.signed,{auth=true},{cloud.signOut();auth=true;notice="Signed out."})
     }
+   }
+  }
+  if(!onboarded)Onboarding(profile,{profile=it},{onboarded=true;local.edit().putBoolean("onboarded",true).apply();persist();if(cloud.signed)scope.launch{runCatching{cloud.saveProfile(profile)}.onFailure{notice="Profile saved locally; cloud sync failed."}}})
+  if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active."}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
+  exercise?.let{ExerciseInfo(it,{exercise=null}){q->ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(q))))}}
+  if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},containerColor=Panel,title={Text("HOOOOP",color=Orange)},text={Text(notice,color=Cream)},confirmButton={TextButton2("OK"){notice=""}})
+ }
 }
 
-@Composable
-fun HoopApp() {
-    var tab by remember { mutableStateOf("Home") }
-    var done by remember { mutableIntStateOf(0) }
-    var water by remember { mutableIntStateOf(0) }
-    MaterialTheme(colorScheme = darkColorScheme(primary = Orange, background = Ink, surface = Panel, onBackground = Cream, onSurface = Cream)) {
-        Scaffold(
-            containerColor = Ink,
-            bottomBar = {
-                NavigationBar(containerColor = Panel) {
-                    listOf("Home", "Train", "Food", "Progress").forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item,
-                            onClick = { tab = item },
-                            icon = { Text(when (item) { "Home" -> "⌂"; "Train" -> "◈"; "Food" -> "◉"; else -> "↗" }, fontSize = 20.sp) },
-                            label = { Text(item) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Orange, selectedTextColor = Orange, indicatorColor = Orange.copy(alpha = .12f), unselectedTextColor = Muted)
-                        )
-                    }
-                }
-            }
-        ) { pad ->
-            Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 20.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("HOOOOP", fontSize = 27.sp, fontWeight = FontWeight.Black, color = Orange)
-                    Spacer(Modifier.weight(1f))
-                    Text("YOUR NEXT LEVEL", fontSize = 10.sp, color = Muted, letterSpacing = 2.sp)
-                }
-                when (tab) {
-                    "Home" -> {
-                        Text("BUILD YOUR\nBEST SELF.", fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Black, color = Cream)
-                        Text("Small steps. Relentless progress.", color = Muted, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
-                        CardBlock("TODAY'S FOCUS", "Full body strength • 35 min", "Start workout") { tab = "Train" }
-                        Spacer(Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Metric("WATER", "$water / 8", "glasses", Modifier.weight(1f))
-                            Metric("SESSIONS", "$done", "completed", Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Text("QUICK ACTIONS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SmallAction("+ Water", Modifier.weight(1f)) { water = (water + 1).coerceAtMost(8) }
-                            SmallAction("Log workout", Modifier.weight(1f)) { done++ }
-                        }
-                    }
-                    "Train" -> {
-                        Title("TRAINING", "Choose your session")
-                        val workouts = listOf("Full body strength" to "35 min • Beginner", "Upper body" to "30 min • Dumbbells", "Lower body" to "25 min • Bodyweight", "Core & mobility" to "15 min • Recovery", "Calisthenics basics" to "20 min • Skill")
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(workouts) { w -> CardBlock(w.first, w.second, "Complete session") { done++ } }
-                        }
-                    }
-                    "Food" -> {
-                        Title("NUTRITION", "Fuel your progress")
-                        CardBlock("DAILY WATER", "$water of 8 glasses", "Add a glass") { water = (water + 1).coerceAtMost(8) }
-                        Spacer(Modifier.height(14.dp))
-                        Text("MOROCCAN FOOD IDEAS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        listOf("Eggs, khobz and fruit", "Chicken tagine + vegetables", "Lentils (l3dess) + salad", "Sardines + potatoes", "Greek yogurt + banana").forEach {
-                            Text("•  $it", color = Cream, modifier = Modifier.padding(vertical = 10.dp))
-                        }
-                        Text("Nutrition targets should be personalized to your age, activity and goals.", color = Muted, fontSize = 12.sp)
-                    }
-                    else -> {
-                        Title("PROGRESS", "Consistency beats perfection")
-                        Metric("WORKOUTS COMPLETED", "$done", "this device", Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(12.dp))
-                        Metric("WATER TRACKER", "$water / 8", "glasses today", Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(20.dp))
-                        Text("Your activity is currently saved on this device. Account sync and cloud backup are not connected in this build.", color = Muted, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-    }
+@Composable private fun Header(k:String,t:String,s:String?=null){Text(k.uppercase(),color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text(t,color=Cream,fontSize=27.sp,fontWeight=FontWeight.Black,lineHeight=31.sp,modifier=Modifier.padding(top=5.dp));if(s!=null)Text(s,color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp,bottom=15.dp))else Spacer(Modifier.height(15.dp))}
+@Composable private fun CardBox(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){Card(modifier,colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(20.dp)){Column(Modifier.padding(16.dp),content=content)}}
+@Composable private fun Btn(label:String,onClick:()->Unit,modifier:Modifier=Modifier){Button(onClick,modifier,colors=ButtonDefaults.buttonColors(containerColor=Orange,contentColor=Ink),shape=RoundedCornerShape(13.dp)){Text(label,fontWeight=FontWeight.Bold)}}
+@Composable private fun Metric(emoji:String,label:String,value:String,unit:String,modifier:Modifier=Modifier){CardBox(modifier){Text(emoji,fontSize=21.sp);Text(value,color=Cream,fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp));Text(label.uppercase(),color=Muted,fontSize=9.sp,fontWeight=FontWeight.Bold);Text(unit,color=Muted,fontSize=10.sp)}}
+@Composable private fun Home(p:Profile,w:Int,s:Int,train:()->Unit,edit:()->Unit,addWater:()->Unit){
+ LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+  item{Text("YOUR NEXT LEVEL.",color=Cream,fontSize=31.sp,fontWeight=FontWeight.Black);Text("A plan built around your body, your gear and your life.",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp))}
+  item{CardBox(Modifier.fillMaxWidth()){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("TODAY'S MISSION",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(if(p.goal=="lose_fat")"Move with purpose" else "Build strength",color=Cream,fontSize=21.sp,fontWeight=FontWeight.Bold);Text(p.minutes+" min · "+p.level+" · "+p.place,color=Muted,fontSize=11.sp)};Text("⚡",fontSize=44.sp)};Btn("START SESSION  →",train,Modifier.fillMaxWidth().padding(top=12.dp))}}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){Metric("💧","Water","$w","ml today",Modifier.weight(1f));Metric("🏆","Sessions","$s","completed",Modifier.weight(1f));Metric("📏","Height",p.height.ifBlank{"—"},"cm",Modifier.weight(1f))}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("HYDRATION",color=Cream,fontWeight=FontWeight.Bold);LinearProgressIndicator(progress={(w/2500f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),color=Green,trackColor=Panel2);Btn("+ 250 ml",addWater)}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("YOUR PROFILE",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(if(p.name.isBlank())"Set your starting point" else "Hey, "+p.name+" — keep showing up.",color=Cream,fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=6.dp));Text("Your measurements and goals shape your training plan.",color=Muted,fontSize=11.sp);TextButton2("EDIT BODY & GOALS",edit)}}
+ }
 }
-
-@Composable
-fun Title(k: String, t: String) {
-    Text(k, color = Orange, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-    Text(t, color = Cream, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 20.dp))
+@Composable private fun Training(p:Profile,onExercise:(Exercise)->Unit,onDone:()->Unit){
+ val plan=remember(p.goal,p.equipment){if(p.equipment.contains("bodyweight")&&!p.equipment.contains("dumbbells"))library.filter{it.gear=="Bodyweight"}else if(p.goal=="lose_fat")library.filter{it.name in listOf("Goblet squat","Push-ups","Reverse lunge","Plank","Dumbbell row")}else library.take(5)}
+ LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
+  item{Header("TRAINING STUDIO","Train with a plan","Selected from your goal and available equipment.")}
+  item{CardBox(Modifier.fillMaxWidth()){Text("YOUR SETUP",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(p.place+" · "+p.equipment,color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=5.dp));Text(p.days+" days/week · "+p.minutes+" min/session",color=Muted,fontSize=11.sp)}}
+  item{Text("RECOMMENDED EXERCISES",color=Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)}
+  items(plan){e->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(17.dp)).clickable{onExercise(e)}.padding(13.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(54.dp).background(Panel2,RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){Text(e.emoji,fontSize=28.sp)};Column(Modifier.weight(1f).padding(horizontal=12.dp)){Text(e.name,color=Cream,fontWeight=FontWeight.Bold);Text(e.muscles,color=Muted,fontSize=10.sp);Text(e.sets,color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold)};Text("›",color=Orange,fontSize=26.sp)}}
+  item{Btn("MARK SESSION COMPLETE  +50 XP",onDone,Modifier.fillMaxWidth());Text("Use controlled reps and a load you can manage. Stop if you feel pain or unusual discomfort.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=20.dp))}
+ }
 }
-
-@Composable
-fun CardBlock(title: String, sub: String, action: String, onClick: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp)) {
-            Text(title, color = Cream, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(sub, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 15.dp))
-            Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Ink), shape = RoundedCornerShape(12.dp)) {
-                Text(action, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
+@Composable private fun ExerciseInfo(e:Exercise,close:()->Unit,video:(String)->Unit){AlertDialog(onDismissRequest=close,containerColor=Panel,title={Row(verticalAlignment=Alignment.CenterVertically){Text(e.emoji,fontSize=28.sp);Spacer(Modifier.width(10.dp));Text(e.name,color=Cream,fontWeight=FontWeight.Bold)}},text={Column{Text(e.muscles,color=Orange,fontSize=12.sp,fontWeight=FontWeight.Bold);Text("SETS & REPS  ·  "+e.sets,color=Cream,modifier=Modifier.padding(top=13.dp));Text("HOW TO DO IT",color=Muted,fontSize=10.sp,modifier=Modifier.padding(top=13.dp));Text(e.tip,color=Cream,fontSize=13.sp);Text("EQUIPMENT · "+e.gear,color=Muted,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))}},confirmButton={TextButton2("WATCH VIDEO  ▶"){video(e.video)}},dismissButton={TextButton2("CLOSE",close)})}
+@Composable private fun Nutrition(w:Int,name:String,setName:(String)->Unit,cal:String,setCal:(String)->Unit,protein:String,setProtein:(String)->Unit,addWater:()->Unit,log:()->Unit){
+ LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+  item{Header("NUTRITION","Eat to support your goal","Simple Moroccan staples — no complicated meal plan.")}
+  item{CardBox(Modifier.fillMaxWidth()){Row(verticalAlignment=Alignment.CenterVertically){Text("💧",fontSize=26.sp);Column(Modifier.weight(1f).padding(start=10.dp)){Text("WATER TRACKER",color=Cream,fontWeight=FontWeight.Bold);Text("$w ml logged",color=Muted,fontSize=11.sp)};Btn("+250 ml",addWater)}}}
+  item{Text("MOROCCAN FOOD IDEAS",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold)}
+  items(listOf("🥚  Eggs + khobz + fruit" to "Protein · carbs · fibre","🍗  Chicken tagine + vegetables" to "Balanced main meal","🐟  Sardines + potatoes + salad" to "Protein · omega-3 · carbs","🥣  L3dess (lentils) + salad" to "Plant protein · fibre","🥛  Raib / yogurt + banana" to "Easy snack")){row->CardBox(Modifier.fillMaxWidth()){Text(row.first,color=Cream,fontWeight=FontWeight.Bold);Text(row.second,color=Muted,fontSize=10.sp,modifier=Modifier.padding(top=4.dp))}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("LOG A MEAL",color=Cream,fontWeight=FontWeight.Bold);Field("Meal name",name,setName);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){Field("Calories",cal,setCal,Modifier.weight(1f),true);Field("Protein (g)",protein,setProtein,Modifier.weight(1f),true)};Btn("SAVE MEAL",log,Modifier.fillMaxWidth())}}
+  item{Text("Calorie estimates are optional. Food needs vary by age, activity and health; avoid aggressive restriction.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=18.dp))}
+ }
 }
-
-@Composable
-fun Metric(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(label, color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text(value, color = Cream, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-            Text(unit, color = Muted, fontSize = 11.sp)
-        }
-    }
+@Composable private fun Progress(s:Int,w:Int,m:Int,sleep:String,setSleep:(String)->Unit,energy:Int,setEnergy:(Int)->Unit,save:()->Unit){
+ LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
+  item{Header("YOUR JOURNEY","Progress, not perfection","Track the habits that build long-term results.")}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("🏋️","Workouts","$s","logged",Modifier.weight(1f));Metric("💧","Water","$w","ml",Modifier.weight(1f));Metric("🍽️","Meals","$m","logged",Modifier.weight(1f))}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("DAILY WELLNESS CHECK-IN",color=Cream,fontWeight=FontWeight.Bold);Field("Hours of sleep",sleep,setSleep,keyboardNumber=true);Text("⚡ Energy level",color=Muted,fontSize=12.sp);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){(1..5).forEach{n->FilterChip(selected=energy==n,onClick={setEnergy(n)},label={Text("$n")})}};Btn("SAVE CHECK-IN",save,Modifier.fillMaxWidth())}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("BODY MEASUREMENTS",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Weight · waist · chest · hips · arms · thighs",color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp));Text("Measure under similar conditions. Weekly or monthly trends matter more than daily fluctuations.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))}}
+ }
 }
-
-@Composable
-fun SmallAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.background(Panel, RoundedCornerShape(14.dp)).clickable { onClick() }.padding(16.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = Orange, fontWeight = FontWeight.Bold)
-    }
+@Composable private fun ProfilePage(p:Profile,change:(Profile)->Unit,signed:Boolean,edit:()->Unit,signOut:()->Unit){
+ LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
+  item{Header("YOUR PROFILE","Your starting point","Your plan adapts to your goals, measurements and equipment.")}
+  item{CardBox(Modifier.fillMaxWidth()){Text("👤  "+p.name.ifBlank{"Athlete"},color=Cream,fontSize=20.sp,fontWeight=FontWeight.Bold);Text((p.age.ifBlank{"—"})+" years · "+p.height.ifBlank{"—"}+" cm · "+p.weight.ifBlank{"—"}+" kg",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp));Text("GOAL · "+p.goal.replace("_"," ").uppercase(),color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp));Btn("EDIT BODY & TRAINING PROFILE",edit,Modifier.fillMaxWidth().padding(top=12.dp))}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("ACCOUNT & CLOUD SYNC",color=Cream,fontWeight=FontWeight.Bold);Text(if(signed)"Signed in. Your entries sync to your private Supabase account." else "Offline mode. Sign in to sync your profile and activity across devices.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(vertical=8.dp));if(signed)TextButton2("SIGN OUT",signOut)else TextButton2("SIGN IN / CREATE ACCOUNT",edit)}}
+  item{Text("Offline entries stay on this device and do not automatically upload later in this version.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=20.dp))}
+ }
 }
+@Composable private fun Onboarding(initial:Profile,onChange:(Profile)->Unit,save:()->Unit){
+ var p by remember{mutableStateOf(initial)}
+ AlertDialog(onDismissRequest={},containerColor=Panel,title={Column{Text("LET'S BUILD YOUR PLAN",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Start with your body.",color=Cream,fontSize=22.sp,fontWeight=FontWeight.Black)}},text={LazyColumn(Modifier.heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+  item{Text("These details help personalize exercise selection and starting volume.",color=Muted,fontSize=11.sp)}
+  item{Field("Name",p.name,{p=p.copy(name=it)})}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Age",p.age,{p=p.copy(age=it)},Modifier.weight(1f),true);Field("Height cm",p.height,{p=p.copy(height=it)},Modifier.weight(1f),true);Field("Weight kg",p.weight,{p=p.copy(weight=it)},Modifier.weight(1f),true)}}
+  item{Text("🎯 MAIN GOAL",color=Muted,fontSize=10.sp);Choice(listOf("Build muscle" to "build_muscle","Lose fat" to "lose_fat","Get fitter" to "fitness"),p.goal){p=p.copy(goal=it)}}
+  item{Text("📈 EXPERIENCE",color=Muted,fontSize=10.sp);Choice(listOf("Beginner" to "beginner","Intermediate" to "intermediate","Advanced" to "advanced"),p.level){p=p.copy(level=it)}}
+  item{Text("🏠 TRAINING PLACE",color=Muted,fontSize=10.sp);Choice(listOf("Home" to "home","Gym" to "gym","Outdoors" to "outdoors"),p.place){p=p.copy(place=it)}}
+  item{Field("Equipment (comma separated)",p.equipment,{p=p.copy(equipment=it)})}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){Field("Days/week",p.days,{p=p.copy(days=it)},Modifier.weight(1f),true);Field("Minutes/session",p.minutes,{p=p.copy(minutes=it)},Modifier.weight(1f),true)}}
+  item{Text("📏 BODY MEASUREMENTS (OPTIONAL)",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold)}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Waist cm",p.waist,{p=p.copy(waist=it)},Modifier.weight(1f),true);Field("Chest cm",p.chest,{p=p.copy(chest=it)},Modifier.weight(1f),true)}}
+  item{Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Field("Hips cm",p.hips,{p=p.copy(hips=it)},Modifier.weight(1f),true);Field("Arm cm",p.arm,{p=p.copy(arm=it)},Modifier.weight(1f),true);Field("Thigh cm",p.thigh,{p=p.copy(thigh=it)},Modifier.weight(1f),true)}}
+  item{Field("Limitations / injuries (optional)",p.limits,{p=p.copy(limits=it)})};item{Field("Food preferences",p.food,{p=p.copy(food=it)})};item{Field("Allergies",p.allergies,{p=p.copy(allergies=it)})}
+ }},confirmButton={TextButton2("SAVE MY PROFILE"){onChange(p);save()}},dismissButton={TextButton2("LATER"){onChange(p);save()}})
+}
+@Composable private fun Auth(busy:Boolean,setBusy:(Boolean)->Unit,submit:(String,String,String,Boolean)->Unit,guest:()->Unit){
+ var email by remember{mutableStateOf("")};var pass by remember{mutableStateOf("")};var name by remember{mutableStateOf("")};var signup by remember{mutableStateOf(false)}
+ AlertDialog(onDismissRequest=guest,containerColor=Panel,title={Column{Text("HOOOOP ACCOUNT",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(if(signup)"Create your account" else "Welcome back",color=Cream,fontSize=22.sp,fontWeight=FontWeight.Bold)}},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Sign in to keep your profile and activity linked to your private account.",color=Muted,fontSize=11.sp);if(signup)Field("Your name",name,{name=it});Field("Email",email,{email=it});OutlinedTextField(pass,{pass=it},label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),colors=fieldColors());TextButton2(if(signup)"Already registered? Sign in" else "New here? Create account"){signup=!signup}}},confirmButton={Button(onClick={submit(email.trim(),pass,name,signup)},enabled=!busy&&email.contains("@")&&pass.length>=6&&(!signup||name.isNotBlank()),colors=ButtonDefaults.buttonColors(containerColor=Orange,contentColor=Ink)){Text(if(busy)"PLEASE WAIT…" else if(signup)"CREATE ACCOUNT" else "SIGN IN")}},dismissButton={TextButton2("CONTINUE OFFLINE",guest)})
+}
+@Composable private fun Field(label:String,value:String,onChange:(String)->Unit,modifier:Modifier=Modifier,number:Boolean=false,keyboardNumber:Boolean=number){OutlinedTextField(value,onChange,modifier=modifier.fillMaxWidth(),label={Text(label,fontSize=11.sp)},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=if(keyboardNumber)KeyboardType.Decimal else KeyboardType.Text),colors=fieldColors())}
+@Composable private fun fieldColors()=OutlinedTextFieldDefaults.colors(focusedTextColor=Cream,unfocusedTextColor=Cream,focusedBorderColor=Orange,unfocusedBorderColor=Panel2,focusedLabelColor=Orange,unfocusedLabelColor=Muted,cursorColor=Orange)
+@Composable private fun Choice(items:List<Pair<String,String>>,selected:String,onSelect:(String)->Unit){Column{items.forEach{(label,value)->Row(Modifier.fillMaxWidth().background(if(selected==value)Orange.copy(alpha=.12f)else Panel2,RoundedCornerShape(10.dp)).clickable{onSelect(value)}.padding(7.dp),verticalAlignment=Alignment.CenterVertically){RadioButton(selected==value,{onSelect(value)},colors=RadioButtonDefaults.colors(selectedColor=Orange,unselectedColor=Muted));Text(label,color=Cream,fontSize=12.sp)}}}}
+@Composable private fun TextButton2(label:String,onClick:()->Unit){TextButton(onClick,colors=ButtonDefaults.textButtonColors(contentColor=Orange)){Text(label,fontSize=11.sp,fontWeight=FontWeight.Bold)}}
