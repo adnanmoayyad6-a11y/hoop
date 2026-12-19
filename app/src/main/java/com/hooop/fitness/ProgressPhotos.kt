@@ -86,29 +86,30 @@ private fun InsightNumber(value:String,label:String,modifier:Modifier=Modifier){
  }
 }
 
+private data class AchievementUi(val emoji:String,val title:String,val description:String,val unlocked:Boolean)
+
 @Composable
 internal fun AchievementsPanel(sessions:Int,water:Int,meals:Int){
- val items=listOf(
-  Triple("🏁","First Rep","Complete your first workout.",sessions>=1),
-  Triple("💧","Hydration Habit","Log water for the first time.",water>0),
-  Triple("📋","Know Your Baseline","Complete your athlete profile.",true),
-  Triple("🔥","Building Momentum","Complete three workouts.",sessions>=3),
-  Triple("🏆","Consistency Wins","Complete five workouts.",sessions>=5),
-  Triple("💪","Double Digits","Complete ten workouts.",sessions>=10),
-  Triple("🥗","Fuel the Work","Log your first meal.",meals>0)
+ val achievements=listOf(
+  AchievementUi("🏁","First Rep","Complete your first workout.",sessions>=1),
+  AchievementUi("💧","Hydration Habit","Log water for the first time.",water>0),
+  AchievementUi("📋","Know Your Baseline","Complete your athlete profile.",true),
+  AchievementUi("🔥","Building Momentum","Complete three workouts.",sessions>=3),
+  AchievementUi("🏆","Consistency Wins","Complete five workouts.",sessions>=5),
+  AchievementUi("💪","Double Digits","Complete ten workouts.",sessions>=10),
+  AchievementUi("🥗","Fuel the Work","Log your first meal.",meals>0)
  )
  Column(Modifier.fillMaxWidth().background(photoPanel,RoundedCornerShape(18.dp)).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
   Text("ACHIEVEMENTS",color=photoAccent,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
-  items.forEach{(emoji,title,description,unlocked)->
+  achievements.forEach{item->
    Row(verticalAlignment=Alignment.CenterVertically){
-    Text(emoji,fontSize=23.sp,modifier=Modifier.padding(end=10.dp))
-    Column(Modifier.weight(1f)){Text(title,color=photoText,fontWeight=FontWeight.Bold,fontSize=12.sp);Text(description,color=photoMuted,fontSize=9.sp)}
-    Text(if(unlocked)"UNLOCKED" else "LOCKED",color=if(unlocked)photoAccent else photoMuted,fontSize=8.sp,fontWeight=FontWeight.Bold)
+    Text(item.emoji,fontSize=23.sp,modifier=Modifier.padding(end=10.dp))
+    Column(Modifier.weight(1f)){Text(item.title,color=photoText,fontWeight=FontWeight.Bold,fontSize=12.sp);Text(item.description,color=photoMuted,fontSize=9.sp)}
+    Text(if(item.unlocked)"UNLOCKED" else "LOCKED",color=if(item.unlocked)photoAccent else photoMuted,fontSize=8.sp,fontWeight=FontWeight.Bold)
    }
   }
  }
 }
-
 @Composable
 internal fun WorkoutHistoryPanel(){
  val context=LocalContext.current
