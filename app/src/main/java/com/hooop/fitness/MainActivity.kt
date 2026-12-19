@@ -137,9 +137,9 @@ internal class Cloud(context:Context){
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){Text("HOOOOP",fontSize=25.sp,fontWeight=FontWeight.Black,color=Orange,letterSpacing=1.sp);Spacer(Modifier.weight(1f));Text(if(cloud.signed)"CLOUD SYNC ON" else "OFFLINE MODE",color=Muted,fontSize=9.sp,letterSpacing=1.sp);Spacer(Modifier.width(8.dp));Box(Modifier.size(8.dp).background(if(cloud.signed)Green else Orange,CircleShape))}
     when(tab){
      "Home"->Home(profile,water,sessions,{tab="Train"},{tab="Profile"},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}})
-     "Train"->TrainingStudio(profile){title,mins,sets->sessions++;persist();scope.launch{runCatching{cloud.logWorkoutSets(title,mins,sets);notice="Workout saved · +50 XP"}.onFailure{notice="Workout saved locally; cloud sync pending."}}}
+     "Train"->TrainingStudio(profile){title,mins,sets->sessions++;persist();val savedDates=local.getStringSet("session_dates",emptySet())?.toMutableSet()?:mutableSetOf();savedDates.add(java.time.LocalDate.now().toString());local.edit().putStringSet("session_dates",savedDates).apply();scope.launch{runCatching{cloud.logWorkoutSets(title,mins,sets);notice="Workout saved · +50 XP"}.onFailure{notice="Workout saved locally; cloud sync pending."}}}
      "Food"->Nutrition(water,mealName,{mealName=it},calories,{calories=it},protein,{protein=it},{water+=250;persist();scope.launch{runCatching{cloud.water(250)}}},{if(mealName.isBlank())notice="Enter a meal name." else {mealCount++;persist();scope.launch{runCatching{cloud.meal(mealName,calories.toIntOrNull()?:0,protein.toIntOrNull()?:0)}};mealName="";calories="";protein="";notice="Meal logged."}})
-     "Progress"->Progress(sessions,water,mealCount,sleep,{sleep=it},energy,{energy=it},{scope.launch{runCatching{cloud.wellness(sleep.toDoubleOrNull()?:8.0,energy)}.onSuccess{notice="Wellness check-in synced."}.onFailure{notice="Check-in could not sync yet."}}})
+     "Progress"->Progress(sessions,water,mealCount,sleep,{sleep=it},energy,{energy=it},cloud,{scope.launch{runCatching{cloud.wellness(sleep.toDoubleOrNull()?:8.0,energy)}.onSuccess{notice="Wellness check-in synced."}.onFailure{notice="Check-in could not sync yet."}}})
      else->ProfilePage(profile,{profile=it;persist()},cloud.signed,{onboarded=false},{auth=true},{cloud.signOut();auth=true;notice="Signed out."})
     }
    }
@@ -186,11 +186,14 @@ internal class Cloud(context:Context){
   item{Text("Calorie estimates are optional. Food needs vary by age, activity and health; avoid aggressive restriction.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=18.dp))}
  }
 }
-@Composable private fun Progress(s:Int,w:Int,m:Int,sleep:String,setSleep:(String)->Unit,energy:Int,setEnergy:(Int)->Unit,save:()->Unit){
+@Composable private fun Progress(s:Int,w:Int,m:Int,sleep:String,setSleep:(String)->Unit,energy:Int,setEnergy:(Int)->Unit,cloud:Cloud,save:()->Unit){
  LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
   item{Header("YOUR JOURNEY","Progress, not perfection","Track the habits that build long-term results.")}
   item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("🏋️","Workouts","$s","logged",Modifier.weight(1f));Metric("💧","Water","$w","ml",Modifier.weight(1f));Metric("🍽️","Meals","$m","logged",Modifier.weight(1f))}}
   item{CardBox(Modifier.fillMaxWidth()){Text("DAILY WELLNESS CHECK-IN",color=Cream,fontWeight=FontWeight.Bold);Field("😴 Hours of sleep",sleep,setSleep,keyboardNumber=true);Text("⚡ Energy level",color=Muted,fontSize=12.sp);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){(1..5).forEach{n->FilterChip(selected=energy==n,onClick={setEnergy(n)},label={Text("$n")})}};Btn("SAVE CHECK-IN",save,Modifier.fillMaxWidth())}}
+  item{ProgressInsights(s,w,m)}
+  item{ProgressPhotoPanel(cloud)}
+  item{AchievementsPanel(s,w,m)}
   item{CardBox(Modifier.fillMaxWidth()){Text("BODY MEASUREMENTS",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Weight · waist · chest · hips · arms · thighs",color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp));Text("Measure under similar conditions. Weekly or monthly trends matter more than daily fluctuations.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))}}
  }
 }
