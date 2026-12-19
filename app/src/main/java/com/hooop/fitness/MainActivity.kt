@@ -193,6 +193,7 @@ internal class Cloud(context:Context){
   item{Header("YOUR JOURNEY","Progress, not perfection","Track the habits that build long-term results.")}
   item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("🏋️","Workouts","$s","logged",Modifier.weight(1f));Metric("💧","Water","$w","ml",Modifier.weight(1f));Metric("🍽️","Meals","$m","logged",Modifier.weight(1f))}}
   item{CardBox(Modifier.fillMaxWidth()){Text("DAILY WELLNESS CHECK-IN",color=Cream,fontWeight=FontWeight.Bold);Field("😴 Hours of sleep",sleep,setSleep,keyboardNumber=true);Text("⚡ Energy level",color=Muted,fontSize=12.sp);Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){(1..5).forEach{n->FilterChip(selected=energy==n,onClick={setEnergy(n)},label={Text("$n")})}};Btn("SAVE CHECK-IN",save,Modifier.fillMaxWidth())}}
+  item{WorkoutHistoryPanel()}
   item{ProgressInsights(s,w,m)}
   item{ProgressPhotoPanel(cloud)}
   item{AchievementsPanel(s,w,m)}
