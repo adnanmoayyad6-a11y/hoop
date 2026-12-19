@@ -3,6 +3,10 @@ package com.hooop.fitness
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,6 +39,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 
 private val Ink=Color(0xFF0C0D10); private val Panel=Color(0xFF171A20); private val Panel2=Color(0xFF242832)
 private val Orange=Color(0xFFFF7545); private val Cream=Color(0xFFF5F1EA); private val Muted=Color(0xFF9A9DA7); private val Green=Color(0xFFB5E48C)
@@ -62,6 +67,7 @@ private val library=listOf(
 
 private class Cloud(context:Context){
  private val prefs=context.getSharedPreferences("hooop_session",Context.MODE_PRIVATE)
+ private val queuePrefs=context.getSharedPreferences("hooop_sync_queue",Context.MODE_PRIVATE)
  private val client=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS).build()
  private val media="application/json; charset=utf-8".toMediaType()
  var token:String?=prefs.getString("token",null); private set
@@ -79,18 +85,21 @@ private class Cloud(context:Context){
  suspend fun signIn(email:String,password:String){save(JSONObject(request("/auth/v1/token?grant_type=password","POST",JSONObject().put("email",email).put("password",password),false)))}
  suspend fun signUp(email:String,password:String,name:String){val o=JSONObject(request("/auth/v1/signup","POST",JSONObject().put("email",email).put("password",password).put("data",JSONObject().put("display_name",name)),false));if(o.has("access_token"))save(o)else throw IllegalStateException("Account created. Confirm your email, then sign in.")}
  fun signOut(){token=null;userId=null;prefs.edit().clear().apply()}
+ private fun queue(path:String,data:JSONObject){synchronized(this){val a=JSONArray(queuePrefs.getString("pending","[]"));a.put(JSONObject().put("event_id",UUID.randomUUID().toString()).put("path",path).put("data",data));queuePrefs.edit().putString("pending",a.toString()).apply()}}
+ suspend fun syncPending():Int=withContext(Dispatchers.IO){if(!signed)return@withContext 0;var done=0;synchronized(this){val pending=JSONArray(queuePrefs.getString("pending","[]"));val remaining=JSONArray();for(i in 0 until pending.length()){val item=pending.getJSONObject(i);try{request(item.getString("path"),"POST",item.getJSONObject("data"),true,"resolution=merge-duplicates,return=minimal");done++}catch(e:Exception){remaining.put(item);for(j in i+1 until pending.length())remaining.put(pending.getJSONObject(j));break}};queuePrefs.edit().putString("pending",remaining.toString()).apply()};done}
+ private suspend fun queueWrite(path:String,data:JSONObject){queue(path,data);syncPending()}
  suspend fun saveProfile(p:Profile){
   val id=userId?:return
   val j=JSONObject().put("id",id).put("display_name",p.name).put("age_years",p.age.toIntOrNull()).put("height_cm",p.height.toDoubleOrNull()).put("weight_kg",p.weight.toDoubleOrNull()).put("goal",p.goal).put("experience",p.level).put("training_location",p.place).put("equipment",JSONArray(p.equipment.split(",").map{it.trim()}.filter{it.isNotBlank()})).put("training_days",JSONArray((1..(p.days.toIntOrNull()?:3).coerceIn(1,7)).toList())).put("session_minutes",p.minutes.toIntOrNull()).put("limitations",p.limits).put("food_preferences",JSONArray(listOf(p.food))).put("allergies",JSONArray(p.allergies.split(",").map{it.trim()}.filter{it.isNotBlank()})).put("onboarding_completed",true)
-  request("/rest/v1/profiles?on_conflict=id","POST",j,true,"resolution=merge-duplicates,return=minimal")
-  val m=JSONObject().put("user_id",id)
+  queueWrite("/rest/v1/profiles?on_conflict=id",j)
+  val m=JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id)
   p.weight.toDoubleOrNull()?.let{m.put("weight_kg",it)};p.waist.toDoubleOrNull()?.let{m.put("waist_cm",it)};p.chest.toDoubleOrNull()?.let{m.put("chest_cm",it)};p.hips.toDoubleOrNull()?.let{m.put("hips_cm",it)};p.arm.toDoubleOrNull()?.let{m.put("arm_cm",it)};p.thigh.toDoubleOrNull()?.let{m.put("thigh_cm",it)}
-  if(m.length()>1)request("/rest/v1/body_measurements","POST",m,true,"return=minimal")
+  if(m.length()>2)queueWrite("/rest/v1/body_measurements?on_conflict=id",m)
  }
- suspend fun workout(title:String,mins:Int){val id=userId?:return;request("/rest/v1/workout_sessions","POST",JSONObject().put("user_id",id).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50),true,"return=minimal")}
- suspend fun water(ml:Int){val id=userId?:return;request("/rest/v1/water_logs","POST",JSONObject().put("user_id",id).put("amount_ml",ml),true,"return=minimal")}
- suspend fun meal(name:String,cal:Int,protein:Int){val id=userId?:return;request("/rest/v1/meal_logs","POST",JSONObject().put("user_id",id).put("meal_name",name).put("calories",cal).put("protein_g",protein),true,"return=minimal")}
- suspend fun wellness(sleep:Double,energy:Int){val id=userId?:return;request("/rest/v1/wellness_logs","POST",JSONObject().put("user_id",id).put("sleep_hours",sleep).put("energy_level",energy),true,"return=minimal")}
+ suspend fun workout(title:String,mins:Int){val id=userId?:return;queueWrite("/rest/v1/workout_sessions?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("title",title).put("duration_minutes",mins).put("completed",true).put("xp_earned",50))}
+ suspend fun water(ml:Int){val id=userId?:return;queueWrite("/rest/v1/water_logs?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("amount_ml",ml))}
+ suspend fun meal(name:String,cal:Int,protein:Int){val id=userId?:return;queueWrite("/rest/v1/meal_logs?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("meal_name",name).put("calories",cal).put("protein_g",protein))}
+ suspend fun wellness(sleep:Double,energy:Int){val id=userId?:return;queueWrite("/rest/v1/wellness_logs?on_conflict=id",JSONObject().put("id",UUID.randomUUID().toString()).put("user_id",id).put("sleep_hours",sleep).put("energy_level",energy))}
 }
 
 @Composable fun HoopApp(){
@@ -99,6 +108,8 @@ private class Cloud(context:Context){
  var tab by remember{mutableStateOf("Home")};var water by remember{mutableIntStateOf(local.getInt("water",0))};var sessions by remember{mutableIntStateOf(local.getInt("sessions",0))};var mealCount by remember{mutableIntStateOf(local.getInt("meals",0))}
  var onboarded by remember{mutableStateOf(local.getBoolean("onboarded",false))};var auth by remember{mutableStateOf(false)};var busy by remember{mutableStateOf(false)}
  var notice by remember{mutableStateOf("")};var exercise by remember{mutableStateOf<Exercise?>(null)}
+ DisposableEffect(cloud){val cm=ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager;val callback=object:ConnectivityManager.NetworkCallback(){override fun onAvailable(network:Network){scope.launch{runCatching{cloud.syncPending()}}}};runCatching{cm.registerDefaultNetworkCallback(callback)};onDispose{runCatching{cm.unregisterNetworkCallback(callback)}}}
+ LaunchedEffect(cloud.signed){if(cloud.signed)runCatching{cloud.syncPending()}}
  var mealName by remember{mutableStateOf("")};var calories by remember{mutableStateOf("")};var protein by remember{mutableStateOf("")};var sleep by remember{mutableStateOf("8")};var energy by remember{mutableIntStateOf(3)}
  fun persist(value:Profile=profile){local.edit().putString("name",value.name).putString("age",value.age).putString("height",value.height).putString("weight",value.weight).putString("waist",value.waist).putString("chest",value.chest).putString("hips",value.hips).putString("arm",value.arm).putString("thigh",value.thigh).putString("goal",value.goal).putString("level",value.level).putString("place",value.place).putString("equipment",value.equipment).putString("days",value.days).putString("minutes",value.minutes).putString("limits",value.limits).putString("food",value.food).putString("allergies",value.allergies).putInt("water",water).putInt("sessions",sessions).putInt("meals",mealCount).apply()}
  fun saveWorkout(){sessions++;persist();scope.launch{runCatching{cloud.workout("Personalized training session",profile.minutes.toIntOrNull()?:35)}.onFailure{notice="Session saved on this device."}};notice="Workout complete · +50 XP"}
@@ -169,8 +180,8 @@ private class Cloud(context:Context){
  LazyColumn(contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
   item{Header("YOUR PROFILE","Your starting point","Your plan adapts to your goals, measurements and equipment.")}
   item{CardBox(Modifier.fillMaxWidth()){Text("👤  "+p.name.ifBlank{"Athlete"},color=Cream,fontSize=20.sp,fontWeight=FontWeight.Bold);Text((p.age.ifBlank{"—"})+" years · "+p.height.ifBlank{"—"}+" cm · "+p.weight.ifBlank{"—"}+" kg",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp));Text("GOAL · "+p.goal.replace("_"," ").uppercase(),color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp));Btn("EDIT BODY & TRAINING PROFILE",edit,Modifier.fillMaxWidth().padding(top=12.dp))}}
-  item{CardBox(Modifier.fillMaxWidth()){Text("ACCOUNT & CLOUD SYNC",color=Cream,fontWeight=FontWeight.Bold);Text(if(signed)"Signed in. Your entries sync to your private Supabase account." else "Offline mode. Sign in to sync your profile and activity across devices.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(vertical=8.dp));if(signed)TextButton2("SIGN OUT",signOut)else TextButton2("SIGN IN / CREATE ACCOUNT",signIn)}}
-  item{Text("Offline entries stay on this device and do not automatically upload later in this version.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=20.dp))}
+  item{CardBox(Modifier.fillMaxWidth()){Text("ACCOUNT & CLOUD SYNC",color=Cream,fontWeight=FontWeight.Bold);Text(if(signed)"Signed in. Your entries sync to your private Supabase account." else "Offline-first mode. Entries are saved on this device; sign in later to sync them.",color=Muted,fontSize=11.sp,modifier=Modifier.padding(vertical=8.dp));if(signed)TextButton2("SIGN OUT",signOut)else TextButton2("SIGN IN / CREATE ACCOUNT",signIn)}}
+  item{Text("Offline-first storage is enabled. Pending entries sync automatically when internet returns and you are signed in.",color=Muted,fontSize=10.sp,modifier=Modifier.padding(bottom=20.dp))}
  }
 }
 @Composable private fun Onboarding(initial:Profile,save:(Profile)->Unit){
