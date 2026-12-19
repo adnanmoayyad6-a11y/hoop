@@ -116,7 +116,7 @@ private class Cloud(context:Context){
    }
   }
   if(!onboarded)Onboarding(profile,{profile=it},{onboarded=true;local.edit().putBoolean("onboarded",true).apply();persist();if(cloud.signed)scope.launch{runCatching{cloud.saveProfile(profile)}.onFailure{notice="Profile saved locally; cloud sync failed."}}})
-  if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active."}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
+  if(auth)Auth(busy,{busy=it},{email,pass,name,signup->busy=true;scope.launch{runCatching{if(signup)cloud.signUp(email,pass,name)else cloud.signIn(email,pass)}.onSuccess{auth=false;notice="Account connected. Cloud sync is active.";if(onboarded)runCatching{cloud.saveProfile(profile)}}.onFailure{notice=it.message?:"Authentication failed."};busy=false}},{auth=false;notice="Continuing offline."})
   exercise?.let{ExerciseInfo(it,{exercise=null}){q->ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(q))))}}
   if(notice.isNotBlank())AlertDialog(onDismissRequest={notice=""},containerColor=Panel,title={Text("HOOOOP",color=Orange)},text={Text(notice,color=Cream)},confirmButton={TextButton2("OK"){notice=""}})
  }
@@ -131,7 +131,7 @@ private class Cloud(context:Context){
   item{Text("YOUR NEXT LEVEL.",color=Cream,fontSize=31.sp,fontWeight=FontWeight.Black);Text("A plan built around your body, your gear and your life.",color=Muted,fontSize=12.sp,modifier=Modifier.padding(top=5.dp))}
   item{CardBox(Modifier.fillMaxWidth()){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("TODAY'S MISSION",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(if(p.goal=="lose_fat")"Move with purpose" else "Build strength",color=Cream,fontSize=21.sp,fontWeight=FontWeight.Bold);Text(p.minutes+" min · "+p.level+" · "+p.place,color=Muted,fontSize=11.sp)};Text("⚡",fontSize=44.sp)};Btn("START SESSION  →",train,Modifier.fillMaxWidth().padding(top=12.dp))}}
   item{Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){Metric("💧","Water","$w","ml today",Modifier.weight(1f));Metric("🏆","Sessions","$s","completed",Modifier.weight(1f));Metric("📏","Height",p.height.ifBlank{"—"},"cm",Modifier.weight(1f))}}
-  item{CardBox(Modifier.fillMaxWidth()){Text("HYDRATION",color=Cream,fontWeight=FontWeight.Bold);LinearProgressIndicator(progress={(w/2500f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),color=Green,trackColor=Panel2);Btn("+ 250 ml",addWater)}}
+  item{CardBox(Modifier.fillMaxWidth()){Text("HYDRATION",color=Cream,fontWeight=FontWeight.Bold);LinearProgressIndicator(progress=(w/2500f).coerceIn(0f,1f),modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),color=Green,trackColor=Panel2);Btn("+ 250 ml",addWater)}}
   item{CardBox(Modifier.fillMaxWidth()){Text("YOUR PROFILE",color=Orange,fontSize=10.sp,fontWeight=FontWeight.Bold);Text(if(p.name.isBlank())"Set your starting point" else "Hey, "+p.name+" — keep showing up.",color=Cream,fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=6.dp));Text("Your measurements and goals shape your training plan.",color=Muted,fontSize=11.sp);TextButton2("EDIT BODY & GOALS",edit)}}
  }
 }
